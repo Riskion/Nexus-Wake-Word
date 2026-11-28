@@ -8,7 +8,7 @@ from speech_engine import SpeechEngine
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageTk
+    from PIL import Image, ImageTk, ImageDraw, ImageFont
     PIL_AVAILABLE = True
 except ImportError:
     PIL_AVAILABLE = False
@@ -412,8 +412,13 @@ def set_speech_button(active, loading=False):
         text = "🎙 SPEAK"
         color = "#34465c"
 
+    label = text.split(" ", 1)[1]
+    outline = speak_outline_images.get(label)
+
     speak_button.config(
-        text=text,
+        text=text.split(" ", 1)[0] if outline else text,
+        image=outline,
+        compound="right" if outline else "none",
         bg=color,
         activebackground=color,
         fg="white",
@@ -482,9 +487,86 @@ def poll_speech_messages():
         pass
 
 
+
+# Create outlined speech and sound button labels using Pillow
+speak_outline_images = {}
+sound_outline_images = {}
+
+if PIL_AVAILABLE:
+    try:
+        speak_font = ImageFont.truetype(
+            r"C:\Windows\Fonts\segoeuib.ttf", 13
+        )
+
+        for label in ("SPEAK", "LISTENING", "LOADING…"):
+            bbox = speak_font.getbbox(label, stroke_width=1)
+            padding = 3
+
+            outline_image = Image.new(
+                "RGBA",
+                (
+                    bbox[2] - bbox[0] + padding * 2,
+                    bbox[3] - bbox[1] + padding * 2
+                ),
+                (0, 0, 0, 0)
+            )
+
+            outline_draw = ImageDraw.Draw(outline_image)
+            outline_draw.text(
+                (padding - bbox[0], padding - bbox[1]),
+                label,
+                font=speak_font,
+                fill="white",
+                stroke_width=1,
+                stroke_fill="black"
+            )
+
+            speak_outline_images[label] = ImageTk.PhotoImage(
+                outline_image
+            )
+
+ 
+        sound_font = ImageFont.truetype(
+            r"C:\Windows\Fonts\segoeuib.ttf", 13
+        )
+
+        for label in ("SOUND: ON", "SOUND: MUTED"):
+            bbox = sound_font.getbbox(label, stroke_width=1)
+            padding = 3
+
+            outline_image = Image.new(
+                "RGBA",
+                (
+                    bbox[2] - bbox[0] + padding * 2,
+                    bbox[3] - bbox[1] + padding * 2
+                ),
+                (0, 0, 0, 0)
+            )
+
+            outline_draw = ImageDraw.Draw(outline_image)
+            outline_draw.text(
+                (padding - bbox[0], padding - bbox[1]),
+                label,
+                font=sound_font,
+                fill="white",
+                stroke_width=1,
+                stroke_fill="black"
+            )
+
+            sound_outline_images[label] = ImageTk.PhotoImage(
+                outline_image
+            )
+
+
+    except Exception:
+        speak_outline_images = {}
+        sound_outline_images = {}
+
 speak_button = tk.Button(
     header,
-    text="🎙 SPEAK",
+    text="🎙",
+    image=speak_outline_images.get("SPEAK"),
+    compound="right" if speak_outline_images else "none",
     command=start_dictation,
     bg="#34465c",
     fg="white",
@@ -497,6 +579,7 @@ speak_button = tk.Button(
     padx=5,
     pady=1,
 )
+
 speak_button.pack(side="left", padx=(2, 0))
 def choose_speech_language():
     speech_engine.language = speech_language_var.get()
@@ -560,19 +643,29 @@ def toggle_sound():
     save_data()
 
 
+
+
 def update_sound_button():
     if sound_muted:
-        sound_button.config(
-            text="SOUND: MUTED",
-            bg="#C62828",
-            activebackground="#A51F1F",
-        )
+        label = "SOUND: MUTED"
+        color = "#C62828"
+        active_color = "#A51F1F"
     else:
-        sound_button.config(
-            text="SOUND: ON",
-            bg="#16803C",
-            activebackground="#11652F",
-        )
+        label = "SOUND: ON"
+        color = "#16803C"
+        active_color = "#11652F"
+
+    outline = sound_outline_images.get(label)
+
+    sound_button.config(
+        text="" if outline else label,
+        image=outline,
+        compound="center",
+        bg=color,
+        activebackground=active_color,
+        fg="white",
+        activeforeground="white",
+    )
 
 
 sound_button = tk.Button(
@@ -592,6 +685,8 @@ sound_button = tk.Button(
 )
 sound_button.pack(side="left", padx=(2, 0))
 update_sound_button()
+
+
 
 
 # ============================================================
@@ -1168,10 +1263,12 @@ def refresh_conversation_tabs():
         tab_color = item.get("tab_color")
 
 
-        if tab_color:
+        if selected:
+            background = "#50545a"
+        elif tab_color:
             background = tab_color
         else:
-            background = "#3c4043" if selected else PANEL
+            background = PANEL
 
         widgets["row"].configure(bg=background)
         widgets["button"].configure(
