@@ -21,8 +21,10 @@ except ImportError:
 APP_DIR = Path(__file__).resolve().parent
 DATA_FILE = APP_DIR / "note_data.json"
 WOLF_FILE = APP_DIR / "wolf.png"
-OPEN_SOUND = APP_DIR / "Cara-Delevingne-Voice-open-louder.mp3"
-CLOSE_SOUND = APP_DIR / "Cara-Delevingne-Voice-closed-louder.mp3"
+FEMALE_OPEN_SOUND = APP_DIR / "Cara-Delevingne-Voice-open-louder.mp3"
+FEMALE_CLOSE_SOUND = APP_DIR / "Cara-Delevingne-Voice-closed-louder.mp3"
+MALE_OPEN_SOUND = APP_DIR / "Male-Voice-open.mp3"
+MALE_CLOSE_SOUND = APP_DIR / "Male-Voice-closed.mp3"
 
 NOTE_W, NOTE_H = 440, 460
 ICON_SIZE = 96
@@ -61,6 +63,7 @@ def load_data():
 
 data = load_data()
 sound_muted = bool(data.get("sound_muted", False))
+voice_gender = data.get("voice_gender", "Female")
 
 # Conversations are stored independently in note_data.json.
 # Older versions stored only one text field; migrate it into the first tab.
@@ -248,6 +251,7 @@ def save_data():
         data["conversations"] = conversations
         data["active_conversation_id"] = active_conversation_id
         data["sound_muted"] = sound_muted
+        data["voice_gender"] = voice_gender
         data["speech_language"] = speech_language_var.get()
 
         if wolf is not None:
@@ -719,7 +723,86 @@ def toggle_sound():
 
 
 
+def set_voice(gender):
+    global voice_gender
 
+    if voice_gender == gender:
+        return
+
+    voice_gender = gender
+    draw_voice_switch()
+    save_data()
+
+
+def draw_voice_switch():
+    voice_canvas.delete("all")
+
+    selected = voice_gender
+
+   
+
+    # Female rocker side
+    female_pressed = selected == "Female"
+    voice_canvas.create_polygon(
+        3, 5 if not female_pressed else 9,
+        38, 7 if not female_pressed else 11,
+        38, 22,
+        3, 24,
+        fill="#C65A91" if female_pressed else "#555b63",
+        outline="#8293a5",
+        width=1,
+        tags=("female",),
+    )
+ 
+    voice_canvas.create_text(
+        15, 15 if female_pressed else 12,
+        text="F",
+        fill="white",
+        font=("Segoe UI", 9, "bold"),
+        tags=("female",),
+    )
+
+    # Male rocker side
+    male_pressed = selected == "Male"
+    voice_canvas.create_polygon(
+        39, 7 if not male_pressed else 11,
+        73, 5 if not male_pressed else 9,
+        73, 24,
+        39, 22,
+        fill="#416b9c" if male_pressed else "#555b63",
+        outline="#8293a5",
+        width=1,
+        tags=("male",),
+    )
+    voice_canvas.create_text(
+        42, 15 if male_pressed else 12,
+        text="M",
+        fill="white",
+        font=("Segoe UI", 9, "bold"),
+        tags=("male",),
+    )
+    
+    voice_canvas.create_text(
+        19, 35,
+        text="Female",
+        fill="#FF69B4",
+        font=("Segoe UI", 8, "bold"),
+    )
+
+    voice_canvas.create_text(
+        57, 35,
+        text="Male",
+        fill="#55BFFF",
+        font=("Segoe UI", 8, "bold"),
+    )
+    voice_canvas.tag_bind(
+        "female", "<Button-1>",
+        lambda event: set_voice("Female")
+    )
+    voice_canvas.tag_bind(
+        "male", "<Button-1>",
+        lambda event: set_voice("Male")
+    )
 def update_sound_button():
     if sound_muted:
         label = "SOUND: MUTED"
@@ -742,6 +825,20 @@ def update_sound_button():
         activeforeground="white",
     )
 
+voice_button = tk.Frame(header, bg=PANEL, width=76, height=42, bd=0)
+voice_button.pack_propagate(False)
+
+voice_canvas = tk.Canvas(
+    voice_button,
+    width=76,
+    height=42,
+    bg=PANEL,
+    highlightthickness=0,
+    bd=0,
+    cursor="hand2",
+)
+voice_canvas.pack()
+draw_voice_switch()
 
 sound_button = tk.Button(
     header,
@@ -1308,7 +1405,7 @@ def refresh_conversation_tabs():
 
             close_button = tk.Button(
                 tab_row,
-                text="Ã—",
+                text="×",
                 command=lambda cid=conversation_id: remove_conversation(cid),
                 fg="#ff5c5c",
                 activebackground="#5a3030",
@@ -1711,7 +1808,7 @@ def collapse_note():
     save_data()
 
     if not getattr(root, "_starting_compact", False):
-        play_sound(CLOSE_SOUND)
+        play_sound(MALE_CLOSE_SOUND if voice_gender == "Male" else FEMALE_CLOSE_SOUND)
 
     x, y = parse_position(data.get("wolf_position", "+80+80"))
     root.withdraw()
@@ -1844,7 +1941,7 @@ def restore_note():
     wolf = None
     wolf_image = None
 
-    play_sound(OPEN_SOUND)
+    play_sound(MALE_OPEN_SOUND if voice_gender == "Male" else FEMALE_OPEN_SOUND)
 
     root.withdraw()
     root.after(10, root.deiconify)
@@ -1880,20 +1977,24 @@ fold_button.pack(side="left")
 
 # Set the header controls in the exact requested left-to-right order.
 # Repacking them here avoids their earlier creation order affecting layout.
-for header_control in (fold_button, sound_button, speak_button, language_button, pin_button):
+for header_control in (fold_button, voice_button, sound_button, speak_button, language_button, pin_button):
     header_control.pack_forget()
 
 fold_button.pack(side="left", padx=(0, 2))
+voice_button.pack(side="left", padx=(2, 0))
 sound_button.pack(side="left", padx=(2, 0))
 speak_button.pack(side="left", padx=(2, 0))
 language_button.pack(side="left", padx=(2, 0))
 pin_button.pack(side="left", padx=(4, 0))
 
+# Keep the complete header, including the On top checkbox, visible.
+root.update_idletasks()
+root.minsize(max(430, header.winfo_reqwidth()), 330)
+
 
 # ============================================================
 # EDITOR EVENTS AND AUTOSAVE
 # ============================================================
-
 def redraw_editor():
     """Request a native Windows repaint without changing keyboard focus."""
     try:
