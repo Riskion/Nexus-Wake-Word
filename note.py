@@ -282,7 +282,7 @@ def schedule_save(event=None):
             pass
 
     try:
-        status_var.set("Typing…")
+        status_var.set("Typingâ€¦")
         _save_job = root.after(800, save_data)
     except tk.TclError:
         _save_job = None
@@ -380,6 +380,7 @@ pin_button = tk.Checkbutton(
     font=("Segoe UI", 9),
     bd=0,
 )
+
 pin_button.pack(side="left", padx=(4, 0))
 
 
@@ -403,7 +404,7 @@ def set_speech_button(active, loading=False):
     speak_active = active
 
     if loading:
-        text = "🎙 LOADING…"
+        text = "🎙 LOADINGâ€¦"
         color = "#9A6700"
     elif active:
         text = "🎙 LISTENING"
@@ -430,7 +431,7 @@ def start_dictation():
     if speak_active:
         speech_engine.stop()
         set_speech_button(False)
-        status_var.set("Stopping speech recognition…")
+        status_var.set("Stopping speech recognitionâ€¦")
         return
 
     root.deiconify()
@@ -443,7 +444,7 @@ def start_dictation():
     started = speech_engine.start(language=speech_language_var.get())
     if started:
         set_speech_button(True, loading=True)
-        status_var.set("Loading speech model… first start can take a little while")
+        status_var.set("Loading speech modelâ€¦ first start can take a little while")
     else:
         status_var.set("Speech recognizer is still starting or stopping; try again in a moment")
 
@@ -474,7 +475,7 @@ def poll_speech_messages():
                     editor.see("insert")
                     editor.focus_set()
                     schedule_save()
-                    status_var.set(f"Recognised language: {language.upper()} — listening…")
+                    status_var.set(f"Recognised language: {language.upper()} â€” listeningâ€¦")
             elif kind == "error":
                 set_speech_button(False)
                 status_var.set("Speech error: " + message[1])
@@ -491,6 +492,8 @@ def poll_speech_messages():
 # Create outlined speech and sound button labels using Pillow
 speak_outline_images = {}
 sound_outline_images = {}
+language_outline_images = {}
+pin_outline_images = {}
 
 if PIL_AVAILABLE:
     try:
@@ -498,7 +501,7 @@ if PIL_AVAILABLE:
             r"C:\Windows\Fonts\segoeuib.ttf", 13
         )
 
-        for label in ("SPEAK", "LISTENING", "LOADING…"):
+        for label in ("SPEAK", "LISTENING", "LOADINGâ€¦"):
             bbox = speak_font.getbbox(label, stroke_width=1)
             padding = 3
 
@@ -524,8 +527,66 @@ if PIL_AVAILABLE:
             speak_outline_images[label] = ImageTk.PhotoImage(
                 outline_image
             )
+        pin_font = ImageFont.truetype(
+            r"C:\Windows\Fonts\segoeuib.ttf", 13
+        )
 
- 
+        label = "ON TOP"
+        bbox = pin_font.getbbox(label, stroke_width=1)
+        padding = 3
+
+        outline_image = Image.new(
+            "RGBA",
+            (
+                bbox[2] - bbox[0] + padding * 2,
+                bbox[3] - bbox[1] + padding * 2
+            ),
+            (0, 0, 0, 0)
+        )
+
+        outline_draw = ImageDraw.Draw(outline_image)
+        outline_draw.text(
+            (padding - bbox[0], padding - bbox[1]),
+            label,
+            font=pin_font,
+            fill="white",
+            stroke_width=1,
+            stroke_fill="black"
+        )
+
+        pin_outline_images[label] = ImageTk.PhotoImage(
+            outline_image
+        )
+        language_font = ImageFont.truetype(
+            r"C:\Windows\Fonts\segoeuib.ttf", 13
+        )
+
+        for label in ("AUTO", "NL", "EN", "DE", "ES", "FR", "ZH"):
+            bbox = language_font.getbbox(label, stroke_width=1)
+            padding = 3
+
+            outline_image = Image.new(
+                "RGBA",
+                (
+                    bbox[2] - bbox[0] + padding * 2,
+                    bbox[3] - bbox[1] + padding * 2
+                ),
+                (0, 0, 0, 0)
+            )
+
+            outline_draw = ImageDraw.Draw(outline_image)
+            outline_draw.text(
+                (padding - bbox[0], padding - bbox[1]),
+                label,
+                font=language_font,
+                fill="white",
+                stroke_width=1,
+                stroke_fill="black"
+            )
+
+            language_outline_images[label] = ImageTk.PhotoImage(
+                outline_image
+            )
         sound_font = ImageFont.truetype(
             r"C:\Windows\Fonts\segoeuib.ttf", 13
         )
@@ -561,7 +622,15 @@ if PIL_AVAILABLE:
     except Exception:
         speak_outline_images = {}
         sound_outline_images = {}
-
+        language_outline_images = {}
+        pin_outline_images = {}
+pin_outline = pin_outline_images.get("ON TOP")
+if pin_outline:
+    pin_button.config(
+        text="",
+        image=pin_outline,
+        compound="right",
+    )
 speak_button = tk.Button(
     header,
     text="🎙",
@@ -590,7 +659,13 @@ def choose_speech_language():
 def update_language_button():
     code = speech_language_var.get()
     short_name = SUPPORTED_SPEECH_LANGUAGES[code][0]
-    language_button.config(text=f"{short_name} ▼")
+    outline = language_outline_images.get(short_name)
+
+    language_button.config(
+        text="▼" if outline else f"{short_name} ▼",
+        image=outline,
+        compound="right",
+    )
 
 
 language_button = tk.Menubutton(
@@ -895,7 +970,7 @@ def conversation_display_title(item):
     )
     if not first_line:
         return "New conversation"
-    return first_line if len(first_line) <= 17 else first_line[:16].rstrip() + "…"
+    return first_line if len(first_line) <= 17 else first_line[:16].rstrip() + "â€¦"
 
 
 def sync_active_conversation():
@@ -1233,7 +1308,7 @@ def refresh_conversation_tabs():
 
             close_button = tk.Button(
                 tab_row,
-                text="×",
+                text="Ã—",
                 command=lambda cid=conversation_id: remove_conversation(cid),
                 fg="#ff5c5c",
                 activebackground="#5a3030",
@@ -1670,7 +1745,7 @@ def collapse_note():
     else:
         wolf_label = tk.Label(
             wolf,
-            text="🐺",
+            text="ðŸº",
             bg=icon_bg,
             fg=ACCENT,
             font=("Segoe UI Emoji", 30),
@@ -1791,7 +1866,7 @@ except (tk.TclError, OSError) as error:
 fold_button = tk.Button(
     header,
     image=fold_button_image,
-    text="" if fold_button_image is not None else "🐺",
+    text="" if fold_button_image is not None else "ðŸº",
     command=collapse_note,
     bg=PANEL,
     fg=TEXT,
