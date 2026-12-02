@@ -1,5 +1,8 @@
 import ctypes
 import json
+import os
+import sys
+from datetime import datetime
 import queue
 import tkinter as tk
 from tkinter import messagebox, simpledialog
@@ -51,6 +54,76 @@ _save_job = None
 speak_active = False
 transparent_supported = False
 _last_editor_text = None
+
+# ============================================================
+# WINDOW DIAGNOSTICS (logging only; does not change window behaviour)
+# ============================================================
+
+DIAGNOSTIC_LOG = APP_DIR / "nexus_window_diagnostics.log"
+
+
+def diagnostic_log(message):
+    """Write timestamped diagnostics without ever interrupting the app."""
+    try:
+        timestamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
+        with DIAGNOSTIC_LOG.open("a", encoding="utf-8") as log_file:
+            log_file.write(
+                f"{timestamp} | PID={os.getpid()} | "
+                f"Python={sys.version.split()[0]} | {message}\\n"
+            )
+    except Exception:
+        pass
+
+
+def log_window_state(label, window):
+    """Record Tk visibility/state and the native Windows window styles."""
+    try:
+        if window is None:
+            diagnostic_log(f"{label}: window=None")
+            return
+
+        exists = bool(window.winfo_exists())
+        if not exists:
+            diagnostic_log(f"{label}: window no longer exists")
+            return
+
+        tk_id = window.winfo_id()
+        hwnd = 0
+        parent_hwnd = 0
+        exstyle = None
+        visible = None
+
+        try:
+            user32 = ctypes.windll.user32
+            parent_hwnd = int(user32.GetParent(tk_id))
+            hwnd = parent_hwnd or int(tk_id)
+            exstyle = int(user32.GetWindowLongW(hwnd, -20))
+            visible = bool(user32.IsWindowVisible(hwnd))
+        except Exception as error:
+            diagnostic_log(f"{label}: Win32 inspection failed: {error!r}")
+
+        try:
+            state = window.state()
+            viewable = bool(window.winfo_viewable())
+            geometry = window.geometry()
+        except Exception as error:
+            state = viewable = geometry = f"unavailable: {error!r}"
+
+        diagnostic_log(
+            f"{label}: tk_id=0x{int(tk_id):X}, "
+            f"parent_hwnd=0x{parent_hwnd:X}, hwnd=0x{hwnd:X}, "
+            f"exstyle={('0x%08X' % exstyle) if exstyle is not None else 'unknown'}, "
+            f"IsWindowVisible={visible}, state={state}, "
+            f"viewable={viewable}, geometry={geometry}"
+        )
+    except Exception as error:
+        diagnostic_log(f"{label}: diagnostic error: {error!r}")
+
+
+diagnostic_log(
+    f"APP START: script={Path(__file__).resolve()}, "
+    f"working_directory={Path.cwd()}"
+)
 
 
 def load_data():
@@ -132,6 +205,8 @@ speech_language_var = tk.StringVar(value=saved_language)
 
 def show_note_without_taskbar():
     """Try to keep the main note off the Windows taskbar."""
+    diagnostic_log("show_note_without_taskbar: begin")
+    log_window_state("MAIN before taskbar style change", root)
     try:
         root.update_idletasks()
         hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
@@ -149,8 +224,15 @@ def show_note_without_taskbar():
             (style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW,
         )
         root.update_idletasks()
+        diagnostic_log(
+            f"MAIN taskbar style applied: hwnd=0x{int(hwnd):X}, "
+            f"old_exstyle=0x{int(style):08X}, "
+            f"new_exstyle=0x{int((style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW):08X}"
+        )
+        log_window_state("MAIN after taskbar style change", root)
 
     except (AttributeError, OSError, tk.TclError) as error:
+        diagnostic_log(f"show_note_without_taskbar failed: {error!r}")
         print(f"Could not hide taskbar icon: {error}")
 
 
@@ -739,68 +821,131 @@ def draw_voice_switch():
 
     selected = voice_gender
 
-   
-
-    # Female rocker side
-    female_pressed = selected == "Female"
-    voice_canvas.create_polygon(
-        3, 5 if not female_pressed else 9,
-        38, 7 if not female_pressed else 11,
-        38, 22,
-        3, 24,
-        fill="#C65A91" if female_pressed else "#555b63",
-        outline="#8293a5",
+    # Metallic outer frame
+    voice_canvas.create_rectangle(
+        1, 4, 75, 33,
+        fill="#151b24",
+        outline="#080c12",
         width=1,
-        tags=("female",),
     )
- 
-    voice_canvas.create_text(
-        15, 15 if female_pressed else 12,
-        text="F",
-        fill="white",
-        font=("Segoe UI", 9, "bold"),
-        tags=("female",),
-    )
-
-    # Male rocker side
-    male_pressed = selected == "Male"
-    voice_canvas.create_polygon(
-        39, 7 if not male_pressed else 11,
-        73, 5 if not male_pressed else 9,
-        73, 24,
-        39, 22,
-        fill="#416b9c" if male_pressed else "#555b63",
-        outline="#8293a5",
+    voice_canvas.create_rectangle(
+        2, 4, 74, 32,
+        fill="#697786",
+        outline="#c1ccd7",
         width=1,
-        tags=("male",),
     )
-    voice_canvas.create_text(
-        42, 15 if male_pressed else 12,
-        text="M",
-        fill="white",
-        font=("Segoe UI", 9, "bold"),
-        tags=("male",),
-    )
-    
-    voice_canvas.create_text(
-        19, 35,
-        text="Female",
-        fill="#FF69B4",
-        font=("Segoe UI", 8, "bold"),
+    voice_canvas.create_rectangle(
+        4, 6, 72, 30,
+        fill="#303b48",
+        outline="#202832",
+        width=1,
     )
 
-    voice_canvas.create_text(
-        57, 35,
-        text="Male",
-        fill="#55BFFF",
-        font=("Segoe UI", 8, "bold"),
+    # Dark recessed interior
+    voice_canvas.create_rectangle(
+        6, 8, 70, 28,
+        fill="#101720",
+        outline="#080d14",
+        width=1,
     )
+
+    def draw_key(x, label, active, tag):
+        if active:
+            # Dark lower edge gives the selected key its raised appearance
+            voice_canvas.create_rectangle(
+                x + 1, 10, x + 30, 28,
+                fill="#061a32",
+                outline="#07101c",
+                tags=(tag,),
+            )
+
+            # Blue key body
+            voice_canvas.create_rectangle(
+                x + 1, 8, x + 30, 25,
+                fill="#d63384" if label == "F" else "#1265ad",
+                outline="#83caff",
+                width=1,
+                tags=(tag,),
+            )
+
+            # Glossy upper surface
+            voice_canvas.create_rectangle(
+                x + 3, 10, x + 28, 14,
+                fill="#f080b5" if label == "F" else "#398ed1",
+                outline="",
+                tags=(tag,),
+            )
+            voice_canvas.create_rectangle(
+                x + 3, 15, x + 28, 19,
+                fill="#df4b96" if label == "F" else "#1974bd",
+                outline="",
+                tags=(tag,),
+            )
+
+            voice_canvas.create_line(
+                x + 3, 9, x + 28, 9,
+                fill="#b5e5ff",
+                width=1,
+                tags=(tag,),
+            )
+            voice_canvas.create_line(
+                x + 3, 24, x + 28, 24,
+                fill="#073b70",
+                width=1,
+                tags=(tag,),
+            )
+
+            text_y = 17
+            text_color = "#ffffff"
+
+        else:
+            # Dark recessed key
+            voice_canvas.create_rectangle(
+                x + 1, 10, x + 30, 28,
+                fill="#202a36",
+                outline="#080d14",
+                width=1,
+                tags=(tag,),
+            )
+
+            voice_canvas.create_line(
+                x + 3, 11, x + 28, 11,
+                fill="#596675",
+                width=1,
+                tags=(tag,),
+            )
+            voice_canvas.create_line(
+                x + 3, 27, x + 28, 27,
+                fill="#080d13",
+                width=1,
+                tags=(tag,),
+            )
+
+            text_y = 19
+            text_color = "#b9c3ce"
+
+        voice_canvas.create_text(
+            x + 15,
+            text_y,
+            text=label,
+            fill=text_color,
+            font=("Segoe UI", 9, "bold"),
+            tags=(tag,),
+        )
+
+    # Female and Male keys
+    draw_key(6, "F", selected == "Female", "female")
+    draw_key(39, "M", selected == "Male", "male")
+
+    # Preserve the existing click behaviour
     voice_canvas.tag_bind(
-        "female", "<Button-1>",
+        "female",
+        "<Button-1>",
         lambda event: set_voice("Female")
     )
     voice_canvas.tag_bind(
-        "male", "<Button-1>",
+        "male",
+        "<Button-1>",
         lambda event: set_voice("Male")
     )
 def update_sound_button():
@@ -1798,6 +1943,9 @@ def parse_position(position):
 def collapse_note():
     global wolf, wolf_image, transparent_supported
 
+    diagnostic_log("COMPACT transition requested")
+    log_window_state("MAIN at compact request", root)
+
     if wolf is not None:
         try:
             if wolf.winfo_exists():
@@ -1812,8 +1960,10 @@ def collapse_note():
 
     x, y = parse_position(data.get("wolf_position", "+80+80"))
     root.withdraw()
+    log_window_state("MAIN immediately after withdraw", root)
 
     wolf = tk.Toplevel(root)
+    diagnostic_log("WOLF Toplevel created")
     wolf.overrideredirect(True)
     wolf.geometry(f"{ICON_SIZE}x{ICON_SIZE}{x:+d}{y:+d}")
     wolf.attributes("-topmost", bool(top_var.get()))
@@ -1852,6 +2002,8 @@ def collapse_note():
         )
 
     wolf_label.pack(fill="both", expand=True)
+    log_window_state("WOLF after creation and widget setup", wolf)
+    log_window_state("MAIN while compact", root)
 
     drag = {
         "offset_x": 0,
@@ -1862,6 +2014,11 @@ def collapse_note():
     }
 
     def start_drag(event):
+        diagnostic_log(
+            f"WOLF drag START: pointer=({event.x_root},{event.y_root}), "
+            f"window=({wolf.winfo_x()},{wolf.winfo_y()})"
+        )
+        log_window_state("WOLF at drag start", wolf)
         drag["offset_x"] = event.x_root - wolf.winfo_x()
         drag["offset_y"] = event.y_root - wolf.winfo_y()
         drag["start_x"] = event.x_root
@@ -1872,8 +2029,11 @@ def collapse_note():
         dx = event.x_root - drag["start_x"]
         dy = event.y_root - drag["start_y"]
 
-        if abs(dx) > 4 or abs(dy) > 4:
+        if (abs(dx) > 4 or abs(dy) > 4) and not drag["moved"]:
             drag["moved"] = True
+            diagnostic_log(
+                f"WOLF drag MOVEMENT detected: delta=({dx},{dy})"
+            )
 
         if drag["moved"]:
             new_x = event.x_root - drag["offset_x"]
@@ -1884,6 +2044,11 @@ def collapse_note():
 
 
     def finish_drag(event):
+        diagnostic_log(
+            f"WOLF drag END: moved={drag['moved']}, "
+            f"pointer=({event.x_root},{event.y_root}), "
+            f"window=({wolf.winfo_x()},{wolf.winfo_y()})"
+        )
         if drag["moved"]:
             save_data()
 
@@ -1915,11 +2080,18 @@ def collapse_note():
                     0, 0, 0, 0,
                     0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020,
                 )
+                diagnostic_log(
+                    f"WOLF drag-end taskbar style reapplied: hwnd=0x{int(hwnd):X}, "
+                    f"old_exstyle=0x{int(style):08X}, "
+                    f"new_exstyle=0x{int((style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW):08X}"
+                )
+                log_window_state("WOLF after drag-end style change", wolf)
 
-            except (AttributeError, OSError, tk.TclError):
-                pass
+            except (AttributeError, OSError, tk.TclError) as error:
+                diagnostic_log(f"WOLF drag-end style reapply failed: {error!r}")
 
         else:
+            diagnostic_log("WOLF click (no drag): restoring full note")
             restore_note()
 
 
@@ -1931,6 +2103,10 @@ def collapse_note():
 
 def restore_note():
     global wolf, wolf_image
+
+    diagnostic_log("FULL NOTE restore requested")
+    log_window_state("WOLF before restore", wolf)
+    log_window_state("MAIN before restore", root)
 
     if wolf is not None:
         try:
@@ -1950,6 +2126,7 @@ def restore_note():
     root.after(100, apply_dark_title_bar)
     root.after(100, editor.focus_set)
     root.after(150, save_data)
+    root.after(250, lambda: log_window_state("MAIN after restore", root))
 
 
 # Preserve the wolf image on the header's fold button.
@@ -2075,11 +2252,27 @@ def on_configure(event):
 root.bind("<Configure>", on_configure)
 
 
+def log_main_map_event(event):
+    if event.widget == root:
+        diagnostic_log(f"MAIN Tk Map event: state={root.state()}")
+
+
+def log_main_unmap_event(event):
+    if event.widget == root:
+        diagnostic_log(f"MAIN Tk Unmap event: state={root.state()}")
+
+
+root.bind("<Map>", log_main_map_event, add="+")
+root.bind("<Unmap>", log_main_unmap_event, add="+")
+
+
 # ============================================================
 # STARTUP AND SHUTDOWN
 # ============================================================
 
 def start_compact_silently():
+    diagnostic_log("STARTUP compact launch begins")
+    log_window_state("MAIN before startup compact", root)
     root._starting_compact = True
 
     try:
@@ -2088,6 +2281,7 @@ def start_compact_silently():
         root._starting_compact = False
 
     def hide_initial_wolf_from_taskbar():
+        diagnostic_log("STARTUP delayed wolf taskbar-hide callback")
         try:
             if wolf is None or not wolf.winfo_exists():
                 return
@@ -2105,6 +2299,10 @@ def start_compact_silently():
             WS_EX_APPWINDOW = 0x00040000
 
             style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            diagnostic_log(
+                f"STARTUP wolf taskbar style before: hwnd=0x{int(hwnd):X}, "
+                f"exstyle=0x{int(style):08X}"
+            )
 
             user32.SetWindowLongW(
                 hwnd,
@@ -2118,14 +2316,20 @@ def start_compact_silently():
                 0, 0, 0, 0,
                 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020,
             )
+            log_window_state("WOLF after startup taskbar-hide", wolf)
 
-        except (AttributeError, OSError, tk.TclError):
-            pass
+        except (AttributeError, OSError, tk.TclError) as error:
+            diagnostic_log(f"STARTUP wolf taskbar-hide failed: {error!r}")
 
     root.after(300, hide_initial_wolf_from_taskbar)
+    root.after(400, lambda: log_window_state("WOLF after startup compact", wolf))
+    root.after(400, lambda: log_window_state("MAIN after startup compact", root))
 
 
 def close_app():
+    diagnostic_log("APP close requested")
+    log_window_state("MAIN at close", root)
+    log_window_state("WOLF at close", wolf)
     save_data()
 
     try:
@@ -2148,6 +2352,7 @@ def close_app():
         pass
 
     root.destroy()
+    diagnostic_log("APP windows destroyed; shutdown complete")
 
 
 root.protocol("WM_DELETE_WINDOW", close_app)
